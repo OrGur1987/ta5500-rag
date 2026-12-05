@@ -10,12 +10,14 @@ RUN pip install --no-cache-dir -r service/requirements.txt
 COPY models.yml .
 COPY rag rag
 COPY service service
+# the index (chunks, nodes, embeddings) is part of the image; mount another bundle over /data to replace it
+COPY bundle /data
 
 RUN useradd --system --uid 10001 --no-create-home app
 USER app
 
 # Runtime settings (all optional except where the compose file sets them):
-#   RAG_DATA_DIR              index bundle folder (chunks, nodes, embeddings); mounted here
+#   RAG_DATA_DIR              index bundle folder (default /data, the bundle copied in above)
 #   RAG_EMBED_BASE_URL        OpenAI-compatible embedding server, e.g. http://embedder:8080/v1
 #   RAG_API_KEY               when set, /v1 calls need an X-API-Key header
 #   RAG_CORS_ORIGINS          comma-separated browser origins
