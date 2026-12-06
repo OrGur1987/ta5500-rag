@@ -31,6 +31,7 @@ services:
       RAG_API_KEY: ${RAG_API_KEY:-}
       RAG_CORS_ORIGINS: ${RAG_CORS_ORIGINS:-}
       RAG_EMBED_TIMEOUT_S: ${RAG_EMBED_TIMEOUT_S:-}
+      RAG_EMBED_RETRY_DELAY_S: ${RAG_EMBED_RETRY_DELAY_S:-}
       RAG_EMBED_MAX_CONCURRENT: ${RAG_EMBED_MAX_CONCURRENT:-}
       WEB_CONCURRENCY: ${RAG_WORKERS:-1}
     # the index from bundle/ is copied into the image; to serve another one without rebuilding:
@@ -57,4 +58,4 @@ services:
       - "127.0.0.1:${RAG_MCP_HOST_PORT:-3000}:3000"  # the hub reaches it on the compose network; this is for checks from the host
     depends_on:
       service:
-        condition: service_started
+        condition: service_healthy  # the service is up only after the index is loaded and the embedder answers
