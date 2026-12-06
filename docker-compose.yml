@@ -1,22 +1,24 @@
 name: ta5500-rag
 
+# Settings come from the environment or a .env file next to this file (see .env.example).
+# For the whole system (this stack + the ArcGIS assistant app and its MCP hub) see
+# docker-compose.full.example.yml in the ArcGIS-JavaScript-AI-Component-main repository.
+
 services:
   embedder:
-    # pinned to the build the index parity was checked with; update it deliberately and rerun the evaluation
-    image: ghcr.io/ggml-org/llama.cpp:server@sha256:8ee4ec7ce58a921313d07390c6699af13aa5ec083f3cdf67e5f4155767047373
-    # the same bge-m3 GGUF as the index; downloaded into the volume on first start (about 1 GB)
-    command: ["-hf", "CompendiumLabs/bge-m3-gguf:F16", "--embeddings", "-b", "2048", "-ub", "2048",
-              "--host", "0.0.0.0", "--port", "8080"]
-    volumes:
-      - model-cache:/root/.cache
+    # the pinned llama.cpp server with the bge-m3 GGUF the index was embedded with, baked into the image
+    # (embedder/Dockerfile); nothing is downloaded when the container starts
+    image: ${RAG_EMBEDDER_IMAGE:-ta5500-rag-embedder}
+    build:
+      context: embedder
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"  # for checks from the host only
+      - "127.0.0.1:${EMBEDDER_HOST_PORT:-8080}:8080"  # for checks from the host only
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 10s
       timeout: 5s
-      retries: 60
+      retries: 30
       start_period: 30s
 
   service:
@@ -25,17 +27,35 @@ services:
       context: .
       dockerfile: service/Dockerfile
     environment:
-      RAG_EMBED_BASE_URL: http://embedder:8080/v1
+      RAG_EMBED_BASE_URL: ${RAG_EMBED_BASE_URL:-http://embedder:8080/v1}
       RAG_API_KEY: ${RAG_API_KEY:-}
       RAG_CORS_ORIGINS: ${RAG_CORS_ORIGINS:-}
-    volumes:
-      - ./bundle:/data:ro
+      RAG_EMBED_TIMEOUT_S: ${RAG_EMBED_TIMEOUT_S:-}
+      RAG_EMBED_RETRY_DELAY_S: ${RAG_EMBED_RETRY_DELAY_S:-}
+      RAG_EMBED_MAX_CONCURRENT: ${RAG_EMBED_MAX_CONCURRENT:-}
+      WEB_CONCURRENCY: ${RAG_WORKERS:-1}
+    # the index from bundle/ is copied into the image; to serve another one without rebuilding:
+    # volumes:
+    #   - ./other-bundle:/data:ro
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${RAG_HOST_BIND:-0.0.0.0}:${RAG_HOST_PORT:-8000}:8000"
     depends_on:
       embedder:
         condition: service_healthy
 
-volumes:
-  model-cache:
+  # MCP server over Streamable HTTP for the assistant's MCP hub (url transport: http://mcp:3000/mcp)
+  mcp:
+    image: ${RAG_MCP_IMAGE:-ta5500-rag-mcp}
+    build:
+      context: mcp
+    environment:
+      RAG_BASE_URL: http://service:8000
+      RAG_API_KEY: ${RAG_API_KEY:-}
+      RAG_TIMEOUT_MS: ${RAG_TIMEOUT_MS:-15000}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${RAG_MCP_HOST_PORT:-3000}:3000"  # the hub reaches it on the compose network; this is for checks from the host
+    depends_on:
+      service:
+        condition: service_healthy  # the service is up only after the index is loaded and the embedder answers

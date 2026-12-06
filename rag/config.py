@@ -18,6 +18,11 @@ FOCUS_CODES: list[dict] = _CFG["focus_codes"]
 LABELS = _CFG["labels"]
 SERVER = _CFG["server"]
 BASE_URL = os.environ.get("RAG_EMBED_BASE_URL") or SERVER["base_url"]
+# deployment overrides of models.yml `server` (the retrieval settings stay in models.yml: they are tuned with the index)
+for _env, _key, _cast in (("RAG_EMBED_TIMEOUT_S", "timeout_s", float), ("RAG_EMBED_RETRY_DELAY_S", "retry_delay_s", float),
+                          ("RAG_EMBED_MAX_CONCURRENT", "max_concurrent", int)):
+    if os.environ.get(_env):
+        SERVER[_key] = _cast(os.environ[_env])
 META_KEY = b"pipeline"
 
 
